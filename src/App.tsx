@@ -241,36 +241,48 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                 "locale_used": locale_code
             }
         
-        # Default settings
+        # Default settings - use correct dateparser setting names
         settings = {
             'PREFER_DAY_OF_MONTH': 'first',
             'PREFER_DATES_FROM': 'future',
             'RETURN_AS_TIMEZONE_AWARE': False
         }
         
-        # Override with provided settings
+        # Override with provided settings, mapping to correct names
         if settings_dict:
-            for key, value in settings_dict.items():
-                settings[key.upper()] = value
+            if settings_dict.get('prefer_day_of_month'):
+                settings['PREFER_DAY_OF_MONTH'] = settings_dict['prefer_day_of_month']
+            if settings_dict.get('prefer_dates_from'):
+                settings['PREFER_DATES_FROM'] = settings_dict['prefer_dates_from']
+            if settings_dict.get('return_as_timezone_aware') is not None:
+                settings['RETURN_AS_TIMEZONE_AWARE'] = settings_dict['return_as_timezone_aware']
+            if settings_dict.get('strict_parsing') is not None:
+                settings['STRICT_PARSING'] = settings_dict['strict_parsing']
+            if settings_dict.get('skip_tokens'):
+                settings['SKIP_TOKENS'] = settings_dict['skip_tokens']
         
-        # Set date order based on locale or override
+        # Set date order based on locale or override - use correct setting name
+        date_order = None
         if settings_dict and settings_dict.get('dateOrder') != 'auto':
-            settings['DATE_ORDER'] = settings_dict['dateOrder']
+            date_order = settings_dict['dateOrder']
         elif locale_code in ['en-US', 'tl-PH']:
-            settings['DATE_ORDER'] = 'MDY'
+            date_order = 'MDY'
         elif locale_code in ['ja-JP', 'ko-KR', 'zh-CN', 'zh-TW', 'zh-HK', 'sv-SE', 'hu-HU', 'lt-LT', 'fa-IR', 'eu-ES']:
-            settings['DATE_ORDER'] = 'YMD'
+            date_order = 'YMD'
         else:  # Most other locales use DMY
-            settings['DATE_ORDER'] = 'DMY'
+            date_order = 'DMY'
+        
+        # Only set date order if we have one
+        if date_order:
+            settings['DATE_ORDER'] = date_order
         
         # Parse with locale-specific settings
-        parsed = dateparser.parse(input_text.strip(), settings=settings)
+        parsed = dateparser.parse(input_text.strip(), settings=settings, languages=[locale_code.split('-')[0]])
         
         if parsed is None:
-            date_order = settings.get('DATE_ORDER', 'DMY')
             return {
                 "success": False,
-                "error": f"Could not parse '{input_text}'. Using {date_order} format. Try formats like 'tomorrow', 'in 2 days', or explicit dates",
+                "error": f"Could not parse '{input_text}'. Using {date_order or 'default'} format. Try formats like 'tomorrow', 'in 2 days', or explicit dates",
                 "debug_info": f"dateparser.parse() returned None for input: '{input_text}' with locale {locale_code} and date order {date_order}",
                 "locale_used": locale_code
             }
