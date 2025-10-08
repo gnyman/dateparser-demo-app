@@ -6,7 +6,11 @@ import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Calendar, Play, Warning, Check, CircleNotch, Globe } from '@phosphor-icons/react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { Label } from '@/components/ui/label'
+import { Calendar, Play, Warning, Check, CircleNotch, Globe, Gear, CaretDown } from '@phosphor-icons/react'
 import { useKV } from '@github/spark/hooks'
 
 // Type declaration for Pyodide
@@ -29,16 +33,110 @@ interface ParseResult {
   locale_used?: string
 }
 
-// Common locale configurations with their display names and date order
+interface AdvancedSettings {
+  dateOrder: string
+  strictParsing: boolean
+  skipTokens: string[]
+  dateDetection: number // 0.0 to 1.0
+  preferDayOfMonth: 'first' | 'last' | 'current'
+  preferDateFrom: 'past' | 'future' | 'current_period'
+  returnTimezoneAware: boolean
+  skipTokensInput: string // For UI input
+}
+
+// Extended locale configurations with their display names and date order
 const LOCALE_OPTIONS = [
+  // English variants
   { code: 'en-US', name: 'English (US)', dateOrder: 'MDY', example: '02/03/2024 = Feb 3rd' },
   { code: 'en-GB', name: 'English (UK)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
-  { code: 'en-AU', name: 'English (AU)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
-  { code: 'de-DE', name: 'German', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
-  { code: 'fr-FR', name: 'French', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
-  { code: 'es-ES', name: 'Spanish', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'en-AU', name: 'English (Australia)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'en-CA', name: 'English (Canada)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'en-NZ', name: 'English (New Zealand)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'en-ZA', name: 'English (South Africa)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  
+  // European languages
+  { code: 'de-DE', name: 'German (Germany)', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'de-AT', name: 'German (Austria)', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'de-CH', name: 'German (Switzerland)', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'fr-FR', name: 'French (France)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'fr-CA', name: 'French (Canada)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'fr-BE', name: 'French (Belgium)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'fr-CH', name: 'French (Switzerland)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'es-ES', name: 'Spanish (Spain)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'es-MX', name: 'Spanish (Mexico)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'es-AR', name: 'Spanish (Argentina)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'es-CO', name: 'Spanish (Colombia)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'it-IT', name: 'Italian (Italy)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'it-CH', name: 'Italian (Switzerland)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'pt-PT', name: 'Portuguese (Portugal)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'pt-BR', name: 'Portuguese (Brazil)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'nl-NL', name: 'Dutch (Netherlands)', dateOrder: 'DMY', example: '02-03-2024 = Mar 2nd' },
+  { code: 'nl-BE', name: 'Dutch (Belgium)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'sv-SE', name: 'Swedish', dateOrder: 'YMD', example: '2024-03-02 = Mar 2nd' },
+  { code: 'no-NO', name: 'Norwegian', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'da-DK', name: 'Danish', dateOrder: 'DMY', example: '02-03-2024 = Mar 2nd' },
+  { code: 'fi-FI', name: 'Finnish', dateOrder: 'DMY', example: '2.3.2024 = Mar 2nd' },
+  { code: 'pl-PL', name: 'Polish', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'cs-CZ', name: 'Czech', dateOrder: 'DMY', example: '2.3.2024 = Mar 2nd' },
+  { code: 'sk-SK', name: 'Slovak', dateOrder: 'DMY', example: '2.3.2024 = Mar 2nd' },
+  { code: 'hu-HU', name: 'Hungarian', dateOrder: 'YMD', example: '2024.03.02 = Mar 2nd' },
+  { code: 'ro-RO', name: 'Romanian', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'bg-BG', name: 'Bulgarian', dateOrder: 'DMY', example: '2.03.2024 = Mar 2nd' },
+  { code: 'hr-HR', name: 'Croatian', dateOrder: 'DMY', example: '2.3.2024 = Mar 2nd' },
+  { code: 'sl-SI', name: 'Slovenian', dateOrder: 'DMY', example: '2.3.2024 = Mar 2nd' },
+  { code: 'et-EE', name: 'Estonian', dateOrder: 'DMY', example: '2.03.2024 = Mar 2nd' },
+  { code: 'lv-LV', name: 'Latvian', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'lt-LT', name: 'Lithuanian', dateOrder: 'YMD', example: '2024-03-02 = Mar 2nd' },
+  { code: 'el-GR', name: 'Greek', dateOrder: 'DMY', example: '2/3/2024 = Mar 2nd' },
+  
+  // Asian languages
   { code: 'ja-JP', name: 'Japanese', dateOrder: 'YMD', example: '2024/03/02 = Mar 2nd' },
-  { code: 'ko-KR', name: 'Korean', dateOrder: 'YMD', example: '2024.03.02 = Mar 2nd' }
+  { code: 'ko-KR', name: 'Korean', dateOrder: 'YMD', example: '2024.03.02 = Mar 2nd' },
+  { code: 'zh-CN', name: 'Chinese (Simplified)', dateOrder: 'YMD', example: '2024/03/02 = Mar 2nd' },
+  { code: 'zh-TW', name: 'Chinese (Traditional)', dateOrder: 'YMD', example: '2024/03/02 = Mar 2nd' },
+  { code: 'zh-HK', name: 'Chinese (Hong Kong)', dateOrder: 'YMD', example: '2024/03/02 = Mar 2nd' },
+  { code: 'th-TH', name: 'Thai', dateOrder: 'DMY', example: '2/3/2024 = Mar 2nd' },
+  { code: 'vi-VN', name: 'Vietnamese', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'id-ID', name: 'Indonesian', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ms-MY', name: 'Malay (Malaysia)', dateOrder: 'DMY', example: '2/3/2024 = Mar 2nd' },
+  { code: 'tl-PH', name: 'Filipino', dateOrder: 'MDY', example: '02/03/2024 = Feb 3rd' },
+  { code: 'hi-IN', name: 'Hindi', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'bn-BD', name: 'Bengali (Bangladesh)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ta-IN', name: 'Tamil', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'te-IN', name: 'Telugu', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ml-IN', name: 'Malayalam', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'kn-IN', name: 'Kannada', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'gu-IN', name: 'Gujarati', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'pa-IN', name: 'Punjabi', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ur-PK', name: 'Urdu', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  
+  // Middle Eastern and African languages  
+  { code: 'ar-SA', name: 'Arabic (Saudi Arabia)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ar-EG', name: 'Arabic (Egypt)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ar-AE', name: 'Arabic (UAE)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'he-IL', name: 'Hebrew', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'fa-IR', name: 'Persian (Farsi)', dateOrder: 'YMD', example: '1403/12/12 = Mar 2nd' },
+  { code: 'tr-TR', name: 'Turkish', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'sw-KE', name: 'Swahili (Kenya)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'am-ET', name: 'Amharic', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  
+  // Russian and Eastern European
+  { code: 'ru-RU', name: 'Russian', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'uk-UA', name: 'Ukrainian', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'be-BY', name: 'Belarusian', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'kk-KZ', name: 'Kazakh', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'ky-KG', name: 'Kyrgyz', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'uz-UZ', name: 'Uzbek', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  
+  // Additional locales
+  { code: 'is-IS', name: 'Icelandic', dateOrder: 'DMY', example: '2.3.2024 = Mar 2nd' },
+  { code: 'mt-MT', name: 'Maltese', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'eu-ES', name: 'Basque', dateOrder: 'YMD', example: '2024/03/02 = Mar 2nd' },
+  { code: 'ca-ES', name: 'Catalan', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'gl-ES', name: 'Galician', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'cy-GB', name: 'Welsh', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ga-IE', name: 'Irish', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'gd-GB', name: 'Scottish Gaelic', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' }
 ]
 
 // Detect browser locale and find best match
@@ -60,7 +158,7 @@ const EXAMPLE_DATES = [
   "3 days ago",
   "yesterday",
   "next month",
-  "2 hours from now",
+  "in 2 hours",
   "02/03/2024"
 ]
 
@@ -68,40 +166,72 @@ function App() {
   const [pyodide, setPyodide] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [loadingError, setLoadingError] = useState<string | null>(null)
+  const [loadStartTime, setLoadStartTime] = useState<number>(Date.now())
+  const [loadTime, setLoadTime] = useState<number | null>(null)
+  const [loadingPhase, setLoadingPhase] = useState<string>('Initializing Python environment...')
+  const [showApology, setShowApology] = useState(false)
   const [input, setInput] = useState('')
   const [parsing, setParsing] = useState(false)
   const [result, setResult] = useState<ParseResult | null>(null)
-  const [recentInputs, setRecentInputs] = useKV<string[]>("recent-date-inputs", [])
   const [selectedLocale, setSelectedLocale] = useKV<string>("selected-locale", detectBrowserLocale())
+  const [showAdvancedOptions, setShowAdvancedOptions] = useKV<boolean>("show-advanced-options", false)
+  const [advancedSettings, setAdvancedSettings] = useKV<AdvancedSettings>("advanced-settings", {
+    dateOrder: 'auto',
+    strictParsing: false,
+    skipTokens: [],
+    dateDetection: 0.5,
+    preferDayOfMonth: 'first',
+    preferDateFrom: 'future',
+    returnTimezoneAware: false,
+    skipTokensInput: ''
+  })
   
   const pyodideRef = useRef<any>(null)
+  const apologyTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
+    setLoadStartTime(Date.now())
     initializePyodide()
+    
+    // Set up apology timeout
+    apologyTimeoutRef.current = setTimeout(() => {
+      setShowApology(true)
+    }, 1000)
+    
+    return () => {
+      if (apologyTimeoutRef.current) {
+        clearTimeout(apologyTimeoutRef.current)
+      }
+    }
   }, [])
 
   const initializePyodide = async () => {
     try {
       setLoading(true)
       setLoadingError(null)
+      setLoadingPhase('Loading Python environment...')
       
       // @ts-ignore - Dynamic import for Pyodide
       const pyodideModule = await import("https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.mjs")
+      setLoadingPhase('Initializing Python interpreter...')
       const pyodideInstance = await pyodideModule.loadPyodide()
       
+      setLoadingPhase('Loading core Python packages...')
       await pyodideInstance.loadPackage(["micropip", "regex"])
       
+      setLoadingPhase('Installing dateparser library...')
       await pyodideInstance.runPythonAsync(`
 import micropip
 await micropip.install("dateparser==1.2.0")
 `)
 
+      setLoadingPhase('Setting up parsing functions...')
       await pyodideInstance.runPythonAsync(`
 import dateparser
 from datetime import datetime
 import json
 
-def parse_date_input(input_text, locale_code='en-US'):
+def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
     try:
         if not input_text or not input_text.strip():
             return {
@@ -111,17 +241,24 @@ def parse_date_input(input_text, locale_code='en-US'):
                 "locale_used": locale_code
             }
         
-        # Configure dateparser settings based on locale
+        # Default settings
         settings = {
             'PREFER_DAY_OF_MONTH': 'first',
             'PREFER_DATES_FROM': 'future',
             'RETURN_AS_TIMEZONE_AWARE': False
         }
         
-        # Set date order based on locale
-        if locale_code in ['en-US']:
+        # Override with provided settings
+        if settings_dict:
+            for key, value in settings_dict.items():
+                settings[key.upper()] = value
+        
+        # Set date order based on locale or override
+        if settings_dict and settings_dict.get('dateOrder') != 'auto':
+            settings['DATE_ORDER'] = settings_dict['dateOrder']
+        elif locale_code in ['en-US', 'tl-PH']:
             settings['DATE_ORDER'] = 'MDY'
-        elif locale_code in ['ja-JP', 'ko-KR', 'zh-CN']:
+        elif locale_code in ['ja-JP', 'ko-KR', 'zh-CN', 'zh-TW', 'zh-HK', 'sv-SE', 'hu-HU', 'lt-LT', 'fa-IR', 'eu-ES']:
             settings['DATE_ORDER'] = 'YMD'
         else:  # Most other locales use DMY
             settings['DATE_ORDER'] = 'DMY'
@@ -165,10 +302,22 @@ def parse_date_input(input_text, locale_code='en-US'):
       
       pyodideRef.current = pyodideInstance
       setPyodide(pyodideInstance)
+      
+      const endTime = Date.now()
+      const totalLoadTime = (endTime - loadStartTime) / 1000
+      setLoadTime(totalLoadTime)
+      
+      if (apologyTimeoutRef.current) {
+        clearTimeout(apologyTimeoutRef.current)
+      }
+      
       setLoading(false)
     } catch (error) {
       console.error('Failed to initialize Pyodide:', error)
       setLoadingError(`Failed to load Python environment: ${error}`)
+      if (apologyTimeoutRef.current) {
+        clearTimeout(apologyTimeoutRef.current)
+      }
       setLoading(false)
     }
   }
@@ -180,18 +329,31 @@ def parse_date_input(input_text, locale_code='en-US'):
     setResult(null)
     
     try {
-      const pythonResult = pyodideRef.current.runPython(`parse_date_input(${JSON.stringify(inputText)}, ${JSON.stringify(selectedLocale)})`)
+      // Convert advanced settings to Python format
+      const settings = advancedSettings || {
+        dateOrder: 'auto',
+        strictParsing: false,
+        skipTokens: [],
+        dateDetection: 0.5,
+        preferDayOfMonth: 'first',
+        preferDateFrom: 'future',
+        returnTimezoneAware: false,
+        skipTokensInput: ''
+      }
+      
+      const settingsForPython = {
+        dateOrder: settings.dateOrder === 'auto' ? 'auto' : settings.dateOrder,
+        prefer_day_of_month: settings.preferDayOfMonth,
+        prefer_dates_from: settings.preferDateFrom,
+        return_as_timezone_aware: settings.returnTimezoneAware,
+        strict_parsing: settings.strictParsing,
+        skip_tokens: settings.skipTokens
+      }
+      
+      const pythonResult = pyodideRef.current.runPython(`parse_date_input(${JSON.stringify(inputText)}, ${JSON.stringify(selectedLocale)}, ${JSON.stringify(settingsForPython)})`)
       const result = pythonResult.toJs({ dict_converter: Object.fromEntries })
       
       setResult(result)
-      
-      if (result.success) {
-        setRecentInputs(current => {
-          const currentArray = current || []
-          const updated = [inputText, ...currentArray.filter(item => item !== inputText)].slice(0, 5)
-          return updated
-        })
-      }
     } catch (error) {
       setResult({
         success: false,
@@ -222,6 +384,29 @@ def parse_date_input(input_text, locale_code='en-US'):
     }
   }
 
+  const updateAdvancedSetting = <K extends keyof AdvancedSettings>(key: K, value: AdvancedSettings[K]) => {
+    setAdvancedSettings(current => {
+      const currentSettings = current || {
+        dateOrder: 'auto',
+        strictParsing: false,
+        skipTokens: [],
+        dateDetection: 0.5,
+        preferDayOfMonth: 'first',
+        preferDateFrom: 'future',
+        returnTimezoneAware: false,
+        skipTokensInput: ''
+      }
+      
+      const updated = { ...currentSettings, [key]: value }
+      
+      if (key === 'skipTokensInput') {
+        // Parse comma-separated tokens
+        updated.skipTokens = value.toString().split(',').map(s => s.trim()).filter(s => s.length > 0)
+      }
+      return updated
+    })
+  }
+
   const currentLocaleInfo = LOCALE_OPTIONS.find(locale => locale.code === selectedLocale)
 
   if (loading) {
@@ -232,10 +417,18 @@ def parse_date_input(input_text, locale_code='en-US'):
             <div className="flex flex-col items-center space-y-4">
               <CircleNotch size={32} className="text-primary animate-spin" />
               <div className="text-center">
-                <h3 className="font-semibold">Loading Python Environment</h3>
+                <h3 className="font-semibold">Loading Python in Browser</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Setting up Pyodide and dateparser library...
+                  {loadingPhase}
                 </p>
+                {showApology && (
+                  <div className="mt-3 p-3 bg-muted rounded-lg">
+                    <p className="text-xs text-muted-foreground">
+                      Sorry for the wait! We're running a full Python environment in your browser with the dateparser library. 
+                      This includes downloading ~15MB of Python runtime and dependencies. Future visits will be much faster thanks to caching.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
@@ -311,37 +504,6 @@ def parse_date_input(input_text, locale_code='en-US'):
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Globe size={18} />
-                  Locale & Date Format
-                </CardTitle>
-                <CardDescription>
-                  Choose your region to parse dates correctly
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Select value={selectedLocale} onValueChange={handleLocaleChange}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LOCALE_OPTIONS.map((locale) => (
-                      <SelectItem key={locale.code} value={locale.code}>
-                        {locale.name} ({locale.dateOrder})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {currentLocaleInfo && (
-                  <p className="text-sm text-muted-foreground">
-                    <strong>Format:</strong> {currentLocaleInfo.example}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
                 <CardTitle className="text-lg">Examples</CardTitle>
                 <CardDescription>
                   Click any example to try it out
@@ -363,27 +525,169 @@ def parse_date_input(input_text, locale_code='en-US'):
               </CardContent>
             </Card>
 
-            {recentInputs && recentInputs.length > 0 && (
+            <Collapsible open={showAdvancedOptions} onOpenChange={setShowAdvancedOptions}>
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Recent Inputs</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {recentInputs.map((recent, index) => (
-                      <Button
-                        key={index}
-                        variant="ghost"
-                        className="w-full justify-start text-sm h-auto py-2"
-                        onClick={() => handleExampleClick(recent)}
-                      >
-                        {recent}
-                      </Button>
-                    ))}
-                  </div>
-                </CardContent>
+                <CollapsibleTrigger asChild>
+                  <CardHeader className="cursor-pointer hover:bg-muted/50 transition-colors">
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Gear size={18} />
+                      Advanced Options
+                      <CaretDown size={16} className={`ml-auto transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`} />
+                    </CardTitle>
+                    <CardDescription>
+                      Configure parsing behavior and locale settings
+                    </CardDescription>
+                  </CardHeader>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <CardContent className="space-y-6">
+                    <div className="space-y-3">
+                      <Label htmlFor="locale-select" className="text-sm font-medium flex items-center gap-2">
+                        <Globe size={16} />
+                        Locale & Date Format
+                      </Label>
+                      <Select value={selectedLocale} onValueChange={handleLocaleChange}>
+                        <SelectTrigger id="locale-select">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-60">
+                          {LOCALE_OPTIONS.map((locale) => (
+                            <SelectItem key={locale.code} value={locale.code}>
+                              {locale.name} ({locale.dateOrder})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {currentLocaleInfo && (
+                        <p className="text-xs text-muted-foreground">
+                          <strong>Format:</strong> {currentLocaleInfo.example}
+                        </p>
+                      )}
+                    </div>
+
+                    <Separator />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-3">
+                        <Label htmlFor="date-order-select" className="text-sm font-medium">
+                          Date Order Override
+                        </Label>
+                        <Select 
+                          value={advancedSettings?.dateOrder || 'auto'} 
+                          onValueChange={(value) => updateAdvancedSetting('dateOrder', value)}
+                        >
+                          <SelectTrigger id="date-order-select">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">Auto (from locale)</SelectItem>
+                            <SelectItem value="DMY">DMY (Day/Month/Year)</SelectItem>
+                            <SelectItem value="MDY">MDY (Month/Day/Year)</SelectItem>
+                            <SelectItem value="YMD">YMD (Year/Month/Day)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-3">
+                        <Label htmlFor="prefer-day-select" className="text-sm font-medium">
+                          Prefer Day of Month
+                        </Label>
+                        <Select 
+                          value={advancedSettings?.preferDayOfMonth || 'first'} 
+                          onValueChange={(value: 'first' | 'last' | 'current') => updateAdvancedSetting('preferDayOfMonth', value)}
+                        >
+                          <SelectTrigger id="prefer-day-select">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="first">First</SelectItem>
+                            <SelectItem value="last">Last</SelectItem>
+                            <SelectItem value="current">Current</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-3">
+                        <Label htmlFor="prefer-date-from-select" className="text-sm font-medium">
+                          Prefer Dates From
+                        </Label>
+                        <Select 
+                          value={advancedSettings?.preferDateFrom || 'future'} 
+                          onValueChange={(value: 'past' | 'future' | 'current_period') => updateAdvancedSetting('preferDateFrom', value)}
+                        >
+                          <SelectTrigger id="prefer-date-from-select">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="future">Future</SelectItem>
+                            <SelectItem value="past">Past</SelectItem>
+                            <SelectItem value="current_period">Current Period</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-3">
+                        <Label htmlFor="date-detection-slider" className="text-sm font-medium">
+                          Date Detection Threshold: {((advancedSettings?.dateDetection || 0.5) * 100).toFixed(0)}%
+                        </Label>
+                        <Slider
+                          id="date-detection-slider"
+                          min={0}
+                          max={1}
+                          step={0.1}
+                          value={[advancedSettings?.dateDetection || 0.5]}
+                          onValueChange={(value) => updateAdvancedSetting('dateDetection', value[0])}
+                          className="w-full"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Lower values are more permissive, higher values are more strict
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="flex items-center space-x-2">
+                        <Switch
+                          id="strict-parsing"
+                          checked={advancedSettings?.strictParsing || false}
+                          onCheckedChange={(checked) => updateAdvancedSetting('strictParsing', checked)}
+                        />
+                        <Label htmlFor="strict-parsing" className="text-sm">
+                          Strict Parsing Mode
+                        </Label>
+                      </div>
+
+                      <div className="flex items-center space-x-2">
+                        <Switch
+                          id="timezone-aware"
+                          checked={advancedSettings?.returnTimezoneAware || false}
+                          onCheckedChange={(checked) => updateAdvancedSetting('returnTimezoneAware', checked)}
+                        />
+                        <Label htmlFor="timezone-aware" className="text-sm">
+                          Return Timezone Aware Dates
+                        </Label>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="skip-tokens" className="text-sm font-medium">
+                          Skip Tokens (comma-separated)
+                        </Label>
+                        <Input
+                          id="skip-tokens"
+                          placeholder="e.g., at, on, the"
+                          value={advancedSettings?.skipTokensInput || ''}
+                          onChange={(e) => updateAdvancedSetting('skipTokensInput', e.target.value)}
+                          className="text-sm"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Words to ignore during parsing
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </CollapsibleContent>
               </Card>
-            )}
+            </Collapsible>
           </div>
 
           <div className="space-y-6">
@@ -481,6 +785,19 @@ def parse_date_input(input_text, locale_code='en-US'):
             )}
           </div>
         </div>
+        
+        {loadTime !== null && (
+          <div className="text-center mt-8 pt-4 border-t">
+            <p className="text-xs text-muted-foreground">
+              Loaded in {loadTime.toFixed(2)} seconds
+              {loadTime > 1 && (
+                <span className="block mt-1">
+                  Initial load includes downloading Python runtime and dateparser library (~15MB). Future visits will be much faster thanks to browser caching.
+                </span>
+              )}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   )
