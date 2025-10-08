@@ -977,26 +977,23 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                           <Label htmlFor="timezone-input" className="text-sm font-medium">
                             Input Timezone
                           </Label>
-                          <div className="space-y-2">
-                            <Input
-                              id="timezone-input"
-                              placeholder="e.g., America/New_York, UTC, Europe/London"
-                              value={advancedSettings?.timezone || getBrowserTimezone()}
-                              onChange={(e) => updateAdvancedSetting('timezone', e.target.value)}
-                              className="text-sm"
-                            />
-                            <div className="flex flex-wrap gap-1">
-                              {COMMON_TIMEZONES.map((tz) => (
-                                <Badge
-                                  key={tz}
-                                  variant="outline"
-                                  className="cursor-pointer text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
-                                  onClick={() => updateAdvancedSetting('timezone', tz)}
-                                >
-                                  {tz}
-                                </Badge>
-                              ))}
-                            </div>
+                          <Input
+                            id="timezone-input"
+                            placeholder="e.g., America/New_York, UTC, Europe/London"
+                            value={advancedSettings?.timezone || getBrowserTimezone()}
+                            onChange={(e) => updateAdvancedSetting('timezone', e.target.value)}
+                          />
+                          <div className="flex flex-wrap gap-1">
+                            {COMMON_TIMEZONES.map((tz) => (
+                              <Badge
+                                key={tz}
+                                variant="outline"
+                                className="cursor-pointer text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
+                                onClick={() => updateAdvancedSetting('timezone', tz)}
+                              >
+                                {tz}
+                              </Badge>
+                            ))}
                           </div>
                           <p className="text-xs text-muted-foreground">
                             Timezone to assume for input dates (default: browser timezone)
@@ -1007,26 +1004,23 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                           <Label htmlFor="timezone-output" className="text-sm font-medium">
                             Output Timezone
                           </Label>
-                          <div className="space-y-2">
-                            <Input
-                              id="timezone-output"
-                              placeholder="e.g., America/New_York, UTC, Europe/London"
-                              value={advancedSettings?.toTimezone || getBrowserTimezone()}
-                              onChange={(e) => updateAdvancedSetting('toTimezone', e.target.value)}
-                              className="text-sm"
-                            />
-                            <div className="flex flex-wrap gap-1">
-                              {COMMON_TIMEZONES.map((tz) => (
-                                <Badge
-                                  key={tz}
-                                  variant="outline"
-                                  className="cursor-pointer text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
-                                  onClick={() => updateAdvancedSetting('toTimezone', tz)}
-                                >
-                                  {tz}
-                                </Badge>
-                              ))}
-                            </div>
+                          <Input
+                            id="timezone-output"
+                            placeholder="e.g., America/New_York, UTC, Europe/London"
+                            value={advancedSettings?.toTimezone || getBrowserTimezone()}
+                            onChange={(e) => updateAdvancedSetting('toTimezone', e.target.value)}
+                          />
+                          <div className="flex flex-wrap gap-1">
+                            {COMMON_TIMEZONES.map((tz) => (
+                              <Badge
+                                key={tz}
+                                variant="outline"
+                                className="cursor-pointer text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
+                                onClick={() => updateAdvancedSetting('toTimezone', tz)}
+                              >
+                                {tz}
+                              </Badge>
+                            ))}
                           </div>
                           <p className="text-xs text-muted-foreground">
                             Convert output to this timezone (default: same as input timezone)
@@ -1043,10 +1037,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                           placeholder="e.g., at, on, the"
                           value={advancedSettings?.skipTokensInput || ''}
                           onChange={(e) => updateAdvancedSetting('skipTokensInput', e.target.value)}
-                          className="text-sm"
                         />
                         <p className="text-xs text-muted-foreground">
-                          Words to ignore during parsing
+                          Words to ignore during parsing (separate multiple tokens with commas)
                         </p>
                       </div>
                     </div>
@@ -1056,14 +1049,14 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
             </Collapsible>
           </div>
         </div>
-        
+
         {loadTime !== null && (
-          <div className="text-center mt-8 pt-4 border-t">
+          <div className="mt-8 text-center">
             <p className="text-xs text-muted-foreground">
-              Loaded in {loadTime.toFixed(2)} seconds
+              Python environment loaded in {loadTime.toFixed(2)} seconds
               {loadTime > 1 && (
                 <span className="block mt-1">
-                  Initial load includes downloading Python runtime and dateparser library (~15MB). Future visits will be much faster thanks to browser caching.
+                  Future visits will be much faster thanks to browser caching.
                 </span>
               )}
             </p>
