@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Separator } from '@/components/ui/separator'
-import { Calendar, Play, Warning, Check, CircleNotch } from '@phosphor-icons/react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Calendar, Play, Warning, Check, CircleNotch, Globe } from '@phosphor-icons/react'
 import { useKV } from '@github/spark/hooks'
 
 // Type declaration for Pyodide
@@ -25,17 +26,42 @@ interface ParseResult {
   }
   error?: string
   debug_info?: string
+  locale_used?: string
+}
+
+// Common locale configurations with their display names and date order
+const LOCALE_OPTIONS = [
+  { code: 'en-US', name: 'English (US)', dateOrder: 'MDY', example: '02/03/2024 = Feb 3rd' },
+  { code: 'en-GB', name: 'English (UK)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'en-AU', name: 'English (AU)', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'de-DE', name: 'German', dateOrder: 'DMY', example: '02.03.2024 = Mar 2nd' },
+  { code: 'fr-FR', name: 'French', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'es-ES', name: 'Spanish', dateOrder: 'DMY', example: '02/03/2024 = Mar 2nd' },
+  { code: 'ja-JP', name: 'Japanese', dateOrder: 'YMD', example: '2024/03/02 = Mar 2nd' },
+  { code: 'ko-KR', name: 'Korean', dateOrder: 'YMD', example: '2024.03.02 = Mar 2nd' }
+]
+
+// Detect browser locale and find best match
+const detectBrowserLocale = (): string => {
+  const browserLocale = navigator.language || 'en-US'
+  const match = LOCALE_OPTIONS.find(locale => locale.code === browserLocale)
+  if (match) return browserLocale
+  
+  // Try language only (e.g., 'en' from 'en-CA')
+  const langOnly = browserLocale.split('-')[0]
+  const langMatch = LOCALE_OPTIONS.find(locale => locale.code.startsWith(langOnly))
+  return langMatch?.code || 'en-US'
 }
 
 const EXAMPLE_DATES = [
   "tomorrow",
-  "next Friday", 
   "in two weeks",
   "December 25th",
   "3 days ago",
-  "last Monday",
-  "end of this month",
-  "2 hours from now"
+  "yesterday",
+  "next month",
+  "2 hours from now",
+  "02/03/2024"
 ]
 
 function App() {
@@ -46,6 +72,7 @@ function App() {
   const [parsing, setParsing] = useState(false)
   const [result, setResult] = useState<ParseResult | null>(null)
   const [recentInputs, setRecentInputs] = useKV<string[]>("recent-date-inputs", [])
+  const [selectedLocale, setSelectedLocale] = useKV<string>("selected-locale", detectBrowserLocale())
   
   const pyodideRef = useRef<any>(null)
 
@@ -74,22 +101,41 @@ import dateparser
 from datetime import datetime
 import json
 
-def parse_date_input(input_text):
+def parse_date_input(input_text, locale_code='en-US'):
     try:
         if not input_text or not input_text.strip():
             return {
                 "success": False,
                 "error": "Please enter a date to parse",
-                "debug_info": "Input was empty or whitespace only"
+                "debug_info": "Input was empty or whitespace only",
+                "locale_used": locale_code
             }
         
-        parsed = dateparser.parse(input_text.strip())
+        # Configure dateparser settings based on locale
+        settings = {
+            'PREFER_DAY_OF_MONTH': 'first',
+            'PREFER_DATES_FROM': 'future',
+            'RETURN_AS_TIMEZONE_AWARE': False
+        }
+        
+        # Set date order based on locale
+        if locale_code in ['en-US']:
+            settings['DATE_ORDER'] = 'MDY'
+        elif locale_code in ['ja-JP', 'ko-KR', 'zh-CN']:
+            settings['DATE_ORDER'] = 'YMD'
+        else:  # Most other locales use DMY
+            settings['DATE_ORDER'] = 'DMY'
+        
+        # Parse with locale-specific settings
+        parsed = dateparser.parse(input_text.strip(), settings=settings)
         
         if parsed is None:
+            date_order = settings.get('DATE_ORDER', 'DMY')
             return {
                 "success": False,
-                "error": f"Could not parse '{input_text}'. Try formats like 'tomorrow', 'next Friday', or 'in 2 days'",
-                "debug_info": f"dateparser.parse() returned None for input: '{input_text}'"
+                "error": f"Could not parse '{input_text}'. Using {date_order} format. Try formats like 'tomorrow', 'in 2 days', or explicit dates",
+                "debug_info": f"dateparser.parse() returned None for input: '{input_text}' with locale {locale_code} and date order {date_order}",
+                "locale_used": locale_code
             }
         
         # Format the date in multiple ways
@@ -104,14 +150,16 @@ def parse_date_input(input_text):
                 "iso": iso_format,
                 "human": human_format,
                 "timestamp": timestamp
-            }
+            },
+            "locale_used": locale_code
         }
         
     except Exception as e:
         return {
             "success": False,
             "error": f"Parsing error: {str(e)}",
-            "debug_info": f"Exception occurred: {type(e).__name__}: {str(e)}"
+            "debug_info": f"Exception occurred: {type(e).__name__}: {str(e)}",
+            "locale_used": locale_code
         }
 `)
       
@@ -132,7 +180,7 @@ def parse_date_input(input_text):
     setResult(null)
     
     try {
-      const pythonResult = pyodideRef.current.runPython(`parse_date_input(${JSON.stringify(inputText)})`)
+      const pythonResult = pyodideRef.current.runPython(`parse_date_input(${JSON.stringify(inputText)}, ${JSON.stringify(selectedLocale)})`)
       const result = pythonResult.toJs({ dict_converter: Object.fromEntries })
       
       setResult(result)
@@ -148,7 +196,8 @@ def parse_date_input(input_text):
       setResult({
         success: false,
         error: 'Unexpected error occurred during parsing',
-        debug_info: `JavaScript error: ${error}`
+        debug_info: `JavaScript error: ${error}`,
+        locale_used: selectedLocale
       })
     } finally {
       setParsing(false)
@@ -164,6 +213,16 @@ def parse_date_input(input_text):
     setInput(example)
     parseDate(example)
   }
+
+  const handleLocaleChange = (newLocale: string) => {
+    setSelectedLocale(newLocale)
+    // Re-parse current input if there is one
+    if (input.trim()) {
+      parseDate(input)
+    }
+  }
+
+  const currentLocaleInfo = LOCALE_OPTIONS.find(locale => locale.code === selectedLocale)
 
   if (loading) {
     return (
@@ -237,7 +296,7 @@ def parse_date_input(input_text):
                   <div className="flex gap-2">
                     <Input
                       id="date-input"
-                      placeholder="e.g., tomorrow, next Friday, in 2 weeks..."
+                      placeholder="e.g., tomorrow, in 2 weeks, 02/03/2024..."
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       className="text-base"
@@ -247,6 +306,37 @@ def parse_date_input(input_text):
                     </Button>
                   </div>
                 </form>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Globe size={18} />
+                  Locale & Date Format
+                </CardTitle>
+                <CardDescription>
+                  Choose your region to parse dates correctly
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Select value={selectedLocale} onValueChange={handleLocaleChange}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LOCALE_OPTIONS.map((locale) => (
+                      <SelectItem key={locale.code} value={locale.code}>
+                        {locale.name} ({locale.dateOrder})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {currentLocaleInfo && (
+                  <p className="text-sm text-muted-foreground">
+                    <strong>Format:</strong> {currentLocaleInfo.example}
+                  </p>
+                )}
               </CardContent>
             </Card>
 
@@ -317,6 +407,13 @@ def parse_date_input(input_text):
                 <CardContent className="space-y-4">
                   {result.success && result.formatted_outputs ? (
                     <div className="space-y-4">
+                      {result.locale_used && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Globe size={12} />
+                          Parsed using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
+                        </div>
+                      )}
+                      
                       <div>
                         <h4 className="font-semibold text-sm text-muted-foreground mb-2">HUMAN READABLE</h4>
                         <p className="text-lg font-medium">{result.formatted_outputs.human}</p>
@@ -342,6 +439,13 @@ def parse_date_input(input_text):
                     </div>
                   ) : (
                     <div className="space-y-3">
+                      {result.locale_used && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Globe size={12} />
+                          Attempted parsing using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
+                        </div>
+                      )}
+                      
                       <Alert>
                         <Warning size={16} />
                         <AlertDescription>
