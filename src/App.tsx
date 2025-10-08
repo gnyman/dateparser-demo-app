@@ -350,7 +350,12 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         skip_tokens: settings.skipTokens
       }
       
-      const pythonResult = pyodideRef.current.runPython(`parse_date_input(${JSON.stringify(inputText)}, ${JSON.stringify(selectedLocale)}, ${JSON.stringify(settingsForPython)})`)
+      // Convert JavaScript values to Python-compatible format
+      pyodideRef.current.globals.set('input_text', inputText)
+      pyodideRef.current.globals.set('locale_code', selectedLocale)
+      pyodideRef.current.globals.set('settings_dict', pyodideRef.current.toPy(settingsForPython))
+      
+      const pythonResult = pyodideRef.current.runPython(`parse_date_input(input_text, locale_code, settings_dict)`)
       const result = pythonResult.toJs({ dict_converter: Object.fromEntries })
       
       setResult(result)
