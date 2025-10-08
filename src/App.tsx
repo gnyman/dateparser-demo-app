@@ -31,6 +31,8 @@ interface ParseResult {
   error?: string
   debug_info?: string
   locale_used?: string
+  language_used?: string
+  date_order_used?: string
 }
 
 interface AdvancedSettings {
@@ -151,16 +153,33 @@ const detectBrowserLocale = (): string => {
   return langMatch?.code || 'en-US'
 }
 
-const EXAMPLE_DATES = [
-  "tomorrow",
-  "in two weeks",
-  "December 25th",
-  "3 days ago",
-  "yesterday",
-  "next month",
-  "in 2 hours",
-  "02/03/2024"
-]
+// Locale-specific example dates
+const LOCALE_EXAMPLES = {
+  'en-US': ["tomorrow", "in two weeks", "December 25th", "3 days ago", "yesterday", "next month", "in 2 hours", "02/03/2024"],
+  'en-GB': ["tomorrow", "in two weeks", "25th December", "3 days ago", "yesterday", "next month", "in 2 hours", "02/03/2024"],
+  'de-DE': ["morgen", "in zwei Wochen", "25. Dezember", "vor 3 Tagen", "gestern", "nächster Monat", "in 2 Stunden", "02.03.2024"],
+  'fr-FR': ["demain", "dans deux semaines", "25 décembre", "il y a 3 jours", "hier", "le mois prochain", "dans 2 heures", "02/03/2024"],
+  'es-ES': ["mañana", "en dos semanas", "25 de diciembre", "hace 3 días", "ayer", "el próximo mes", "en 2 horas", "02/03/2024"],
+  'it-IT': ["domani", "tra due settimane", "25 dicembre", "3 giorni fa", "ieri", "il prossimo mese", "tra 2 ore", "02/03/2024"],
+  'pt-PT': ["amanhã", "em duas semanas", "25 de dezembro", "há 3 dias", "ontem", "próximo mês", "em 2 horas", "02/03/2024"],
+  'nl-NL': ["morgen", "over twee weken", "25 december", "3 dagen geleden", "gisteren", "volgende maand", "over 2 uur", "02-03-2024"],
+  'sv-SE': ["imorgon", "om två veckor", "25 december", "för 3 dagar sedan", "igår", "nästa månad", "om 2 timmar", "2024-03-02"],
+  'no-NO': ["i morgen", "om to uker", "25. desember", "for 3 dager siden", "i går", "neste måned", "om 2 timer", "02.03.2024"],
+  'da-DK': ["i morgen", "om to uger", "25. december", "for 3 dage siden", "i går", "næste måned", "om 2 timer", "02-03-2024"],
+  'fi-FI': ["huomenna", "kahden viikon kuluttua", "25. joulukuuta", "3 päivää sitten", "eilen", "ensi kuussa", "2 tunnin kuluttua", "2.3.2024"],
+  'pl-PL': ["jutro", "za dwa tygodnie", "25 grudnia", "3 dni temu", "wczoraj", "w przyszłym miesiącu", "za 2 godziny", "02.03.2024"],
+  'ru-RU': ["завтра", "через две недели", "25 декабря", "3 дня назад", "вчера", "в следующем месяце", "через 2 часа", "02.03.2024"],
+  'ja-JP': ["明日", "2週間後", "12月25日", "3日前", "昨日", "来月", "2時間後", "2024/03/02"],
+  'ko-KR': ["내일", "2주 후", "12월 25일", "3일 전", "어제", "다음 달", "2시간 후", "2024.03.02"],
+  'zh-CN': ["明天", "两周后", "12月25日", "3天前", "昨天", "下个月", "2小时后", "2024/03/02"],
+  'ar-SA': ["غدا", "في أسبوعين", "25 ديسمبر", "منذ 3 أيام", "أمس", "الشهر القادم", "في ساعتين", "02/03/2024"],
+  'he-IL': ["מחר", "בעוד שבועיים", "25 בדצמבר", "לפני 3 ימים", "אתמול", "החודש הבא", "בעוד שעתיים", "02/03/2024"],
+  'th-TH': ["พรุ่งนี้", "ในสองสัปดาห์", "25 ธันวาคม", "3 วันที่แล้ว", "เมื่อวาน", "เดือนหน้า", "ในอีก 2 ชั่วโมง", "2/3/2024"],
+  'hi-IN': ["कल", "दो सप्ताह में", "25 दिसंबर", "3 दिन पहले", "कल", "अगले महीने", "2 घंटे में", "02/03/2024"],
+  'tr-TR': ["yarın", "iki hafta sonra", "25 Aralık", "3 gün önce", "dün", "gelecek ay", "2 saat sonra", "02.03.2024"]
+}
+
+const DEFAULT_EXAMPLES = ["tomorrow", "in two weeks", "December 25th", "3 days ago", "yesterday", "next month", "in 2 hours", "02/03/2024"]
 
 function App() {
   const [pyodide, setPyodide] = useState<any>(null)
@@ -263,7 +282,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         
         # Set date order based on locale or override - use correct setting name
         date_order = None
-        if settings_dict and settings_dict.get('dateOrder') != 'auto':
+        if settings_dict and settings_dict.get('dateOrder') and settings_dict.get('dateOrder') != 'auto':
             date_order = settings_dict['dateOrder']
         elif locale_code in ['en-US', 'tl-PH']:
             date_order = 'MDY'
@@ -276,15 +295,36 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         if date_order:
             settings['DATE_ORDER'] = date_order
         
+        # Get language code for dateparser
+        language_code = locale_code.split('-')[0]
+        
         # Parse with locale-specific settings
-        parsed = dateparser.parse(input_text.strip(), settings=settings, languages=[locale_code.split('-')[0]])
+        parsed = dateparser.parse(input_text.strip(), settings=settings, languages=[language_code])
         
         if parsed is None:
+            # More detailed error message
+            locale_name = {
+                'en': 'English', 'de': 'German', 'fr': 'French', 'es': 'Spanish', 'it': 'Italian',
+                'pt': 'Portuguese', 'nl': 'Dutch', 'sv': 'Swedish', 'no': 'Norwegian', 'da': 'Danish',
+                'fi': 'Finnish', 'pl': 'Polish', 'ru': 'Russian', 'ja': 'Japanese', 'ko': 'Korean',
+                'zh': 'Chinese', 'ar': 'Arabic', 'he': 'Hebrew', 'th': 'Thai', 'hi': 'Hindi',
+                'tr': 'Turkish', 'cs': 'Czech', 'sk': 'Slovak', 'hu': 'Hungarian', 'ro': 'Romanian',
+                'bg': 'Bulgarian', 'hr': 'Croatian', 'sl': 'Slovenian', 'et': 'Estonian', 'lv': 'Latvian',
+                'lt': 'Lithuanian', 'el': 'Greek', 'vi': 'Vietnamese', 'id': 'Indonesian', 'ms': 'Malay',
+                'tl': 'Filipino', 'bn': 'Bengali', 'ta': 'Tamil', 'te': 'Telugu', 'ml': 'Malayalam',
+                'kn': 'Kannada', 'gu': 'Gujarati', 'pa': 'Punjabi', 'ur': 'Urdu', 'fa': 'Persian',
+                'sw': 'Swahili', 'am': 'Amharic', 'uk': 'Ukrainian', 'be': 'Belarusian', 'kk': 'Kazakh',
+                'ky': 'Kyrgyz', 'uz': 'Uzbek', 'is': 'Icelandic', 'mt': 'Maltese', 'eu': 'Basque',
+                'ca': 'Catalan', 'gl': 'Galician', 'cy': 'Welsh', 'ga': 'Irish', 'gd': 'Scottish Gaelic'
+            }.get(language_code, language_code.upper())
+            
             return {
                 "success": False,
-                "error": f"Could not parse '{input_text}'. Using {date_order or 'default'} format. Try formats like 'tomorrow', 'in 2 days', or explicit dates",
-                "debug_info": f"dateparser.parse() returned None for input: '{input_text}' with locale {locale_code} and date order {date_order}",
-                "locale_used": locale_code
+                "error": f"Could not parse '{input_text}' using {locale_name} locale ({locale_code}) with {date_order or 'default'} date format. Try natural language phrases in {locale_name} or explicit date formats.",
+                "debug_info": f"dateparser.parse() returned None for input: '{input_text}' with locale {locale_code}, language {language_code}, and date order {date_order}. Settings used: {settings}",
+                "locale_used": locale_code,
+                "language_used": language_code,
+                "date_order_used": date_order
             }
         
         # Format the date in multiple ways
@@ -300,7 +340,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                 "human": human_format,
                 "timestamp": timestamp
             },
-            "locale_used": locale_code
+            "locale_used": locale_code,
+            "language_used": language_code,
+            "date_order_used": date_order
         }
         
     except Exception as e:
@@ -395,6 +437,8 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
 
   const handleLocaleChange = (newLocale: string) => {
     setSelectedLocale(newLocale)
+    // Clear any existing results when changing locale to avoid confusion
+    setResult(null)
     // Re-parse current input if there is one
     if (input.trim()) {
       parseDate(input)
@@ -425,6 +469,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
   }
 
   const currentLocaleInfo = LOCALE_OPTIONS.find(locale => locale.code === selectedLocale)
+  const currentExamples = LOCALE_EXAMPLES[selectedLocale as keyof typeof LOCALE_EXAMPLES] || DEFAULT_EXAMPLES
 
   if (loading) {
     return (
@@ -528,7 +573,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
               </CardHeader>
               <CardContent>
                 <div className="flex flex-wrap gap-2">
-                  {EXAMPLE_DATES.map((example) => (
+                  {currentExamples.map((example) => (
                     <Badge
                       key={example}
                       variant="secondary"
@@ -732,6 +777,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <Globe size={12} />
                           Parsed using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
+                          {result.date_order_used && (
+                            <span className="ml-1">({result.date_order_used} format)</span>
+                          )}
                         </div>
                       )}
                       
@@ -764,6 +812,12 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <Globe size={12} />
                           Attempted parsing using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
+                          {result.language_used && (
+                            <span className="ml-1">({result.language_used} language</span>
+                          )}
+                          {result.date_order_used && (
+                            <span>{result.language_used ? ', ' : '('}{result.date_order_used} format)</span>
+                          )}
                         </div>
                       )}
                       
