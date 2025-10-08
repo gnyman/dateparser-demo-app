@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
-import { Calendar, Play, Warning, Check, CircleNotch, Globe, Gear, CaretDown } from '@phosphor-icons/react'
+import { Calendar, Play, Warning, Check, CircleNotch, Globe, Gear, CaretDown, Code } from '@phosphor-icons/react'
 import { useKV } from '@github/spark/hooks'
 
 // Type declaration for Pyodide
@@ -43,8 +43,28 @@ interface AdvancedSettings {
   preferDayOfMonth: 'first' | 'last' | 'current'
   preferDateFrom: 'past' | 'future' | 'current_period'
   returnTimezoneAware: boolean
+  timezone: string
+  toTimezone: string
   skipTokensInput: string // For UI input
 }
+
+// Common timezone options for quick selection
+const COMMON_TIMEZONES = [
+  'UTC',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver', 
+  'America/Los_Angeles',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Europe/Rome',
+  'Asia/Tokyo',
+  'Asia/Shanghai',
+  'Asia/Kolkata',
+  'Australia/Sydney',
+  'Pacific/Honolulu'
+]
 
 // Extended locale configurations with their display names and date order
 const LOCALE_OPTIONS = [
@@ -194,6 +214,17 @@ function App() {
   const [result, setResult] = useState<ParseResult | null>(null)
   const [selectedLocale, setSelectedLocale] = useKV<string>("selected-locale", detectBrowserLocale())
   const [showAdvancedOptions, setShowAdvancedOptions] = useKV<boolean>("show-advanced-options", false)
+  const [showDebugInfo, setShowDebugInfo] = useState(false)
+  
+  // Get browser timezone
+  const getBrowserTimezone = () => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone
+    } catch {
+      return 'UTC'
+    }
+  }
+  
   const [advancedSettings, setAdvancedSettings] = useKV<AdvancedSettings>("advanced-settings", {
     dateOrder: 'auto',
     strictParsing: false,
@@ -201,7 +232,9 @@ function App() {
     dateDetection: 0.5,
     preferDayOfMonth: 'first',
     preferDateFrom: 'future',
-    returnTimezoneAware: false,
+    returnTimezoneAware: true,
+    timezone: getBrowserTimezone(),
+    toTimezone: getBrowserTimezone(),
     skipTokensInput: ''
   })
   
@@ -238,10 +271,10 @@ function App() {
       setLoadingPhase('Loading core Python packages...')
       await pyodideInstance.loadPackage(["micropip", "regex"])
       
-      setLoadingPhase('Installing dateparser library...')
+      setLoadingPhase('Installing dateparser and timezone libraries...')
       await pyodideInstance.runPythonAsync(`
 import micropip
-await micropip.install("dateparser==1.2.0")
+await micropip.install(["dateparser==1.2.0", "pytz"])
 `)
 
       setLoadingPhase('Setting up parsing functions...')
@@ -249,6 +282,7 @@ await micropip.install("dateparser==1.2.0")
 import dateparser
 from datetime import datetime
 import json
+import pytz
 
 def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
     try:
@@ -264,7 +298,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         settings = {
             'PREFER_DAY_OF_MONTH': 'first',
             'PREFER_DATES_FROM': 'future',
-            'RETURN_AS_TIMEZONE_AWARE': False
+            'RETURN_AS_TIMEZONE_AWARE': True
         }
         
         # Override with provided settings, mapping to correct names
@@ -279,6 +313,10 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                 settings['STRICT_PARSING'] = settings_dict['strict_parsing']
             if settings_dict.get('skip_tokens'):
                 settings['SKIP_TOKENS'] = settings_dict['skip_tokens']
+            if settings_dict.get('timezone'):
+                settings['TIMEZONE'] = settings_dict['timezone']
+            if settings_dict.get('to_timezone'):
+                settings['TO_TIMEZONE'] = settings_dict['to_timezone']
         
         # Set date order based on locale or override - use correct setting name
         date_order = None
@@ -327,6 +365,16 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                 "date_order_used": date_order
             }
         
+        # Get timezone information
+        timezone_name = 'UTC'
+        if parsed.tzinfo:
+            try:
+                timezone_name = str(parsed.tzinfo)
+                if hasattr(parsed.tzinfo, 'zone'):
+                    timezone_name = parsed.tzinfo.zone
+            except:
+                timezone_name = str(parsed.tzinfo)
+        
         # Format the date in multiple ways
         iso_format = parsed.isoformat()
         
@@ -344,6 +392,10 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         else:
             human_format = parsed.strftime("%A, %B %d, %Y at %I:%M %p")
         
+        # Add timezone info to human format
+        if parsed.tzinfo:
+            human_format += f" ({timezone_name})"
+        
         timestamp = int(parsed.timestamp())
         
         return {
@@ -357,6 +409,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
             "locale_used": locale_code,
             "language_used": language_code,
             "date_order_used": date_order,
+            "timezone_used": timezone_name,
             "debug_info": f"dateparser.parse('{input_text.strip()}', settings={settings}, languages=['{language_code}'])"
         }
         
@@ -406,7 +459,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         dateDetection: 0.5,
         preferDayOfMonth: 'first',
         preferDateFrom: 'future',
-        returnTimezoneAware: false,
+        returnTimezoneAware: true,
+        timezone: getBrowserTimezone(),
+        toTimezone: getBrowserTimezone(),
         skipTokensInput: ''
       }
       
@@ -416,7 +471,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         prefer_dates_from: settings.preferDateFrom,
         return_as_timezone_aware: settings.returnTimezoneAware,
         strict_parsing: settings.strictParsing,
-        skip_tokens: settings.skipTokens
+        skip_tokens: settings.skipTokens,
+        timezone: settings.timezone,
+        to_timezone: settings.toTimezone
       }
       
       // Convert JavaScript values to Python-compatible format
@@ -467,7 +524,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         dateDetection: 0.5,
         preferDayOfMonth: 'first',
         preferDateFrom: 'future',
-        returnTimezoneAware: false,
+        returnTimezoneAware: true,
+        timezone: getBrowserTimezone(),
+        toTimezone: getBrowserTimezone(),
         skipTokensInput: ''
       }
       
@@ -614,6 +673,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                           {result.date_order_used && (
                             <span className="ml-1">({result.date_order_used} format)</span>
                           )}
+                          {(result as any).timezone_used && (
+                            <span className="ml-1">• Timezone: {(result as any).timezone_used}</span>
+                          )}
                         </div>
                       )}
                       
@@ -664,52 +726,68 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                     </div>
                   )}
 
-                  {/* Debug Section - Always shown */}
-                  <Separator />
-                  <div className="space-y-3">
-                    <h4 className="font-semibold text-sm text-muted-foreground">PYTHON CODE</h4>
-                    <div className="bg-muted p-3 rounded-lg">
-                      <code className="text-xs font-mono text-foreground block mb-2">
-                        {result.debug_info || 'No debug info available'}
-                      </code>
-                      <div className="text-xs text-muted-foreground">
-                        <p className="mb-1"><strong>Locale:</strong> {result.locale_used}</p>
-                        <p className="mb-1"><strong>Language:</strong> {result.language_used}</p>
-                        <p className="mb-1"><strong>Date Order:</strong> {result.date_order_used}</p>
-                        {advancedSettings && (
-                          <div className="mt-2 pt-2 border-t border-border">
-                            <p className="font-medium mb-1">Settings:</p>
-                            <pre className="text-xs overflow-auto">
+                  {/* Debug Section - Collapsible */}
+                  <Collapsible open={showDebugInfo} onOpenChange={setShowDebugInfo}>
+                    <Separator />
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" className="w-full justify-between p-0 h-auto font-normal">
+                        <h4 className="font-semibold text-sm text-muted-foreground flex items-center gap-2">
+                          <Code size={14} />
+                          PYTHON CODE
+                        </h4>
+                        <CaretDown size={16} className={`transition-transform ${showDebugInfo ? 'rotate-180' : ''}`} />
+                      </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="space-y-3 mt-3">
+                      <div className="bg-muted p-3 rounded-lg">
+                        <code className="text-xs font-mono text-foreground block mb-2">
+                          {result.debug_info || 'No debug info available'}
+                        </code>
+                        <div className="text-xs text-muted-foreground">
+                          <p className="mb-1"><strong>Locale:</strong> {result.locale_used}</p>
+                          <p className="mb-1"><strong>Language:</strong> {result.language_used}</p>
+                          <p className="mb-1"><strong>Date Order:</strong> {result.date_order_used}</p>
+                          {(result as any).timezone_used && (
+                            <p className="mb-1"><strong>Timezone:</strong> {(result as any).timezone_used}</p>
+                          )}
+                          {advancedSettings && (
+                            <div className="mt-2 pt-2 border-t border-border">
+                              <p className="font-medium mb-1">Settings:</p>
+                              <pre className="text-xs overflow-auto">
 {JSON.stringify({
   strictParsing: advancedSettings.strictParsing,
   preferDayOfMonth: advancedSettings.preferDayOfMonth,
   preferDateFrom: advancedSettings.preferDateFrom,
   returnTimezoneAware: advancedSettings.returnTimezoneAware,
+  timezone: advancedSettings.timezone,
+  toTimezone: advancedSettings.toTimezone,
   skipTokens: advancedSettings.skipTokens,
   dateOrder: advancedSettings.dateOrder
 }, null, 2)}
-                            </pre>
-                          </div>
-                        )}
+                              </pre>
+                            </div>
+                          )}
+                        </div>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="mt-2"
+                          onClick={() => {
+                            const codeText = result.debug_info + '\n\n# Settings:\n' + JSON.stringify({
+                              locale: result.locale_used,
+                              language: result.language_used,
+                              dateOrder: result.date_order_used,
+                              timezone: (result as any).timezone_used,
+                              settings: advancedSettings
+                            }, null, 2)
+                            navigator.clipboard.writeText(codeText)
+                          }}
+                        >
+                          Copy Code
+                        </Button>
                       </div>
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className="mt-2"
-                        onClick={() => {
-                          const codeText = result.debug_info + '\n\n# Settings:\n' + JSON.stringify({
-                            locale: result.locale_used,
-                            language: result.language_used,
-                            dateOrder: result.date_order_used,
-                            settings: advancedSettings
-                          }, null, 2)
-                          navigator.clipboard.writeText(codeText)
-                        }}
-                      >
-                        Copy Code
-                      </Button>
-                    </div>
-                  </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </CardContent>
               </Card>
             )}
@@ -886,12 +964,74 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                       <div className="flex items-center space-x-2">
                         <Switch
                           id="timezone-aware"
-                          checked={advancedSettings?.returnTimezoneAware || false}
+                          checked={advancedSettings?.returnTimezoneAware !== false}
                           onCheckedChange={(checked) => updateAdvancedSetting('returnTimezoneAware', checked)}
                         />
                         <Label htmlFor="timezone-aware" className="text-sm">
                           Return Timezone Aware Dates
                         </Label>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-1">
+                        <div className="space-y-2">
+                          <Label htmlFor="timezone-input" className="text-sm font-medium">
+                            Input Timezone
+                          </Label>
+                          <div className="space-y-2">
+                            <Input
+                              id="timezone-input"
+                              placeholder="e.g., America/New_York, UTC, Europe/London"
+                              value={advancedSettings?.timezone || getBrowserTimezone()}
+                              onChange={(e) => updateAdvancedSetting('timezone', e.target.value)}
+                              className="text-sm"
+                            />
+                            <div className="flex flex-wrap gap-1">
+                              {COMMON_TIMEZONES.map((tz) => (
+                                <Badge
+                                  key={tz}
+                                  variant="outline"
+                                  className="cursor-pointer text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
+                                  onClick={() => updateAdvancedSetting('timezone', tz)}
+                                >
+                                  {tz}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Timezone to assume for input dates (default: browser timezone)
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="timezone-output" className="text-sm font-medium">
+                            Output Timezone
+                          </Label>
+                          <div className="space-y-2">
+                            <Input
+                              id="timezone-output"
+                              placeholder="e.g., America/New_York, UTC, Europe/London"
+                              value={advancedSettings?.toTimezone || getBrowserTimezone()}
+                              onChange={(e) => updateAdvancedSetting('toTimezone', e.target.value)}
+                              className="text-sm"
+                            />
+                            <div className="flex flex-wrap gap-1">
+                              {COMMON_TIMEZONES.map((tz) => (
+                                <Badge
+                                  key={tz}
+                                  variant="outline"
+                                  className="cursor-pointer text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
+                                  onClick={() => updateAdvancedSetting('toTimezone', tz)}
+                                >
+                                  {tz}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Convert output to this timezone (default: same as input timezone)
+                          </p>
+                        </div>
                       </div>
 
                       <div className="space-y-2">
