@@ -995,9 +995,6 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                               </Badge>
                             ))}
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            Timezone to assume for input dates (default: browser timezone)
-                          </p>
                         </div>
 
                         <div className="space-y-2">
@@ -1022,9 +1019,6 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                               </Badge>
                             ))}
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            Convert output to this timezone (default: same as input timezone)
-                          </p>
                         </div>
                       </div>
 
@@ -1053,12 +1047,8 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         {loadTime !== null && (
           <div className="mt-8 text-center">
             <p className="text-xs text-muted-foreground">
-              Python environment loaded in {loadTime.toFixed(2)} seconds
-              {loadTime > 1 && (
-                <span className="block mt-1">
-                  Future visits will be much faster thanks to browser caching.
-                </span>
-              )}
+              Python environment loaded in {loadTime.toFixed(2)} seconds. 
+              Future visits will be much faster thanks to browser caching.
             </p>
           </div>
         )}
