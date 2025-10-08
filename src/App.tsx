@@ -329,7 +329,21 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         
         # Format the date in multiple ways
         iso_format = parsed.isoformat()
-        human_format = parsed.strftime("%A, %B %d, %Y at %I:%M %p")
+        
+        # Use 24-hour format for locales that prefer it, 12-hour for others
+        use_24h = locale_code in ['de-DE', 'de-AT', 'de-CH', 'fr-FR', 'fr-CA', 'fr-BE', 'fr-CH', 
+                                  'es-ES', 'es-MX', 'es-AR', 'es-CO', 'it-IT', 'it-CH', 'pt-PT', 'pt-BR',
+                                  'nl-NL', 'nl-BE', 'sv-SE', 'no-NO', 'da-DK', 'fi-FI', 'pl-PL', 
+                                  'cs-CZ', 'sk-SK', 'hu-HU', 'ro-RO', 'bg-BG', 'hr-HR', 'sl-SI',
+                                  'et-EE', 'lv-LV', 'lt-LT', 'el-GR', 'ru-RU', 'uk-UA', 'be-BY',
+                                  'kk-KZ', 'ky-KG', 'uz-UZ', 'is-IS', 'mt-MT', 'eu-ES', 'ca-ES',
+                                  'gl-ES', 'cy-GB', 'ga-IE', 'gd-GB', 'tr-TR', 'fa-IR']
+        
+        if use_24h:
+            human_format = parsed.strftime("%A, %B %d, %Y at %H:%M")
+        else:
+            human_format = parsed.strftime("%A, %B %d, %Y at %I:%M %p")
+        
         timestamp = int(parsed.timestamp())
         
         return {
@@ -342,7 +356,8 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
             },
             "locale_used": locale_code,
             "language_used": language_code,
-            "date_order_used": date_order
+            "date_order_used": date_order,
+            "debug_info": f"dateparser.parse('{input_text.strip()}', settings={settings}, languages=['{language_code}'])"
         }
         
     except Exception as e:
@@ -437,8 +452,6 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
 
   const handleLocaleChange = (newLocale: string) => {
     setSelectedLocale(newLocale)
-    // Clear any existing results when changing locale to avoid confusion
-    setResult(null)
     // Re-parse current input if there is one
     if (input.trim()) {
       parseDate(input)
@@ -464,6 +477,14 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
         // Parse comma-separated tokens
         updated.skipTokens = value.toString().split(',').map(s => s.trim()).filter(s => s.length > 0)
       }
+      
+      // Auto-reparse when settings change if we have input
+      setTimeout(() => {
+        if (input.trim()) {
+          parseDate(input)
+        }
+      }, 100) // Small delay to ensure state updates
+      
       return updated
     })
   }
@@ -526,7 +547,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="container mx-auto px-4 py-8 max-w-6xl">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold tracking-tight flex items-center justify-center gap-3">
             <Calendar size={32} className="text-primary" />
@@ -537,8 +558,9 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
           </p>
         </div>
 
-        <div className="grid gap-8 md:grid-cols-2">
-          <div className="space-y-6">
+        <div className="grid gap-8 lg:grid-cols-3">
+          {/* Left column - Input and Results (mobile: full width, desktop: 2/3) */}
+          <div className="lg:col-span-2 space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle className="text-xl">Enter a Date</CardTitle>
@@ -564,6 +586,148 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
               </CardContent>
             </Card>
 
+            {/* Results Section */}
+            {result && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-xl flex items-center gap-2">
+                    {result.success ? (
+                      <>
+                        <Check size={20} className="text-accent" />
+                        Parsed Result
+                      </>
+                    ) : (
+                      <>
+                        <Warning size={20} className="text-destructive" />
+                        Parse Error
+                      </>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {result.success && result.formatted_outputs ? (
+                    <div className="space-y-4">
+                      {result.locale_used && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Globe size={12} />
+                          Parsed using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
+                          {result.date_order_used && (
+                            <span className="ml-1">({result.date_order_used} format)</span>
+                          )}
+                        </div>
+                      )}
+                      
+                      <div>
+                        <h4 className="font-semibold text-sm text-muted-foreground mb-2">HUMAN READABLE</h4>
+                        <p className="text-lg font-medium">{result.formatted_outputs.human}</p>
+                      </div>
+                      
+                      <Separator />
+                      
+                      <div className="grid gap-3">
+                        <div>
+                          <h4 className="font-semibold text-sm text-muted-foreground mb-1">ISO FORMAT</h4>
+                          <code className="text-sm bg-muted px-2 py-1 rounded font-mono">
+                            {result.formatted_outputs.iso}
+                          </code>
+                        </div>
+                        
+                        <div>
+                          <h4 className="font-semibold text-sm text-muted-foreground mb-1">UNIX TIMESTAMP</h4>
+                          <code className="text-sm bg-muted px-2 py-1 rounded font-mono">
+                            {result.formatted_outputs.timestamp}
+                          </code>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {result.locale_used && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Globe size={12} />
+                          Attempted parsing using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
+                          {result.language_used && (
+                            <span className="ml-1">({result.language_used} language</span>
+                          )}
+                          {result.date_order_used && (
+                            <span>{result.language_used ? ', ' : '('}{result.date_order_used} format)</span>
+                          )}
+                        </div>
+                      )}
+                      
+                      <Alert>
+                        <Warning size={16} />
+                        <AlertDescription>
+                          {result.error}
+                        </AlertDescription>
+                      </Alert>
+                    </div>
+                  )}
+
+                  {/* Debug Section - Always shown */}
+                  <Separator />
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-sm text-muted-foreground">PYTHON CODE</h4>
+                    <div className="bg-muted p-3 rounded-lg">
+                      <code className="text-xs font-mono text-foreground block mb-2">
+                        {result.debug_info || 'No debug info available'}
+                      </code>
+                      <div className="text-xs text-muted-foreground">
+                        <p className="mb-1"><strong>Locale:</strong> {result.locale_used}</p>
+                        <p className="mb-1"><strong>Language:</strong> {result.language_used}</p>
+                        <p className="mb-1"><strong>Date Order:</strong> {result.date_order_used}</p>
+                        {advancedSettings && (
+                          <div className="mt-2 pt-2 border-t border-border">
+                            <p className="font-medium mb-1">Settings:</p>
+                            <pre className="text-xs overflow-auto">
+{JSON.stringify({
+  strictParsing: advancedSettings.strictParsing,
+  preferDayOfMonth: advancedSettings.preferDayOfMonth,
+  preferDateFrom: advancedSettings.preferDateFrom,
+  returnTimezoneAware: advancedSettings.returnTimezoneAware,
+  skipTokens: advancedSettings.skipTokens,
+  dateOrder: advancedSettings.dateOrder
+}, null, 2)}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="mt-2"
+                        onClick={() => {
+                          const codeText = result.debug_info + '\n\n# Settings:\n' + JSON.stringify({
+                            locale: result.locale_used,
+                            language: result.language_used,
+                            dateOrder: result.date_order_used,
+                            settings: advancedSettings
+                          }, null, 2)
+                          navigator.clipboard.writeText(codeText)
+                        }}
+                      >
+                        Copy Code
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {parsing && (
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="flex items-center space-x-3">
+                    <CircleNotch size={20} className="text-primary animate-spin" />
+                    <span className="text-sm text-muted-foreground">Parsing date...</span>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Right column - Examples and Options (mobile: full width after results, desktop: 1/3) */}
+          <div className="space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Examples</CardTitle>
@@ -629,7 +793,7 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
 
                     <Separator />
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-4 sm:grid-cols-1">
                       <div className="space-y-3">
                         <Label htmlFor="date-order-select" className="text-sm font-medium">
                           Date Order Override
@@ -750,110 +914,6 @@ def parse_date_input(input_text, locale_code='en-US', settings_dict=None):
                 </CollapsibleContent>
               </Card>
             </Collapsible>
-          </div>
-
-          <div className="space-y-6">
-            {result && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-xl flex items-center gap-2">
-                    {result.success ? (
-                      <>
-                        <Check size={20} className="text-accent" />
-                        Parsed Result
-                      </>
-                    ) : (
-                      <>
-                        <Warning size={20} className="text-destructive" />
-                        Parse Error
-                      </>
-                    )}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {result.success && result.formatted_outputs ? (
-                    <div className="space-y-4">
-                      {result.locale_used && (
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Globe size={12} />
-                          Parsed using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
-                          {result.date_order_used && (
-                            <span className="ml-1">({result.date_order_used} format)</span>
-                          )}
-                        </div>
-                      )}
-                      
-                      <div>
-                        <h4 className="font-semibold text-sm text-muted-foreground mb-2">HUMAN READABLE</h4>
-                        <p className="text-lg font-medium">{result.formatted_outputs.human}</p>
-                      </div>
-                      
-                      <Separator />
-                      
-                      <div className="grid gap-3">
-                        <div>
-                          <h4 className="font-semibold text-sm text-muted-foreground mb-1">ISO FORMAT</h4>
-                          <code className="text-sm bg-muted px-2 py-1 rounded font-mono">
-                            {result.formatted_outputs.iso}
-                          </code>
-                        </div>
-                        
-                        <div>
-                          <h4 className="font-semibold text-sm text-muted-foreground mb-1">UNIX TIMESTAMP</h4>
-                          <code className="text-sm bg-muted px-2 py-1 rounded font-mono">
-                            {result.formatted_outputs.timestamp}
-                          </code>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {result.locale_used && (
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Globe size={12} />
-                          Attempted parsing using {LOCALE_OPTIONS.find(l => l.code === result.locale_used)?.name || result.locale_used} locale
-                          {result.language_used && (
-                            <span className="ml-1">({result.language_used} language</span>
-                          )}
-                          {result.date_order_used && (
-                            <span>{result.language_used ? ', ' : '('}{result.date_order_used} format)</span>
-                          )}
-                        </div>
-                      )}
-                      
-                      <Alert>
-                        <Warning size={16} />
-                        <AlertDescription>
-                          {result.error}
-                        </AlertDescription>
-                      </Alert>
-                      
-                      {result.debug_info && (
-                        <details className="text-xs">
-                          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                            Debug Information
-                          </summary>
-                          <pre className="mt-2 bg-muted p-2 rounded text-xs overflow-auto">
-                            {result.debug_info}
-                          </pre>
-                        </details>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-
-            {parsing && (
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="flex items-center space-x-3">
-                    <CircleNotch size={20} className="text-primary animate-spin" />
-                    <span className="text-sm text-muted-foreground">Parsing date...</span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
           </div>
         </div>
         
