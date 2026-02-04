@@ -1,23 +1,46 @@
-# ✨ Welcome to Your Spark Template!
-You've just launched your brand-new Spark Template Codespace — everything’s fired up and ready for you to explore, build, and create with Spark!
+# Date Parser Demo
 
-This template is your blank canvas. It comes with a minimal setup to help you get started quickly with Spark development.
+Web-based demonstration of Python's `dateparser` library running in the browser via Pyodide.
 
-🚀 What's Inside?
-- A clean, minimal Spark environment
-- Pre-configured for local development
-- Ready to scale with your ideas
-  
-🧠 What Can You Do?
+## Features
 
-Right now, this is just a starting point — the perfect place to begin building and testing your Spark applications.
+- Parse dates in 80+ languages and locales
+- Advanced parsing options (timezone, date order, strict mode)
+- Multiple output formats (ISO, Unix timestamp, human-readable)
+- Client-side only, no backend required
+- Settings persist via localStorage
 
-🧹 Just Exploring?
-No problem! If you were just checking things out and don’t need to keep this code:
+## Demo
 
-- Simply delete your Spark.
-- Everything will be cleaned up — no traces left behind.
+https://gnyman.github.io/dateparser-demo-app/
 
-📄 License For Spark Template Resources 
+## Development
 
-The Spark Template files and resources from GitHub are licensed under the terms of the MIT license, Copyright GitHub, Inc.
+```bash
+# Install (with 2-day minimum release age for security)
+bun install --minimum-release-age 172800
+
+# Dev server
+bun run dev
+
+# Build
+bun run build
+```
+
+## Deployment
+
+Static site compatible with GitHub Pages, Vercel, Netlify, or any static host.
+
+For GitHub Pages: Push to `main` branch. The GitHub Actions workflow deploys automatically.
+
+## Stack
+
+- React 19 + TypeScript + Vite
+- Tailwind CSS v4
+- Radix UI components
+- Pyodide (Python WebAssembly)
+- Python dateparser library
+
+## License
+
+MIT

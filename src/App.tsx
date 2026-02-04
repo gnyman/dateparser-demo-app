@@ -11,7 +11,7 @@ import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Calendar, Play, Warning, Check, CircleNotch, Globe, Gear, CaretDown, Code } from '@phosphor-icons/react'
-import { useKV } from '@github/spark/hooks'
+import { useLocalStorage } from '@/hooks/use-local-storage'
 
 // Type declaration for Pyodide
 declare global {
@@ -212,8 +212,8 @@ function App() {
   const [input, setInput] = useState('')
   const [parsing, setParsing] = useState(false)
   const [result, setResult] = useState<ParseResult | null>(null)
-  const [selectedLocale, setSelectedLocale] = useKV<string>("selected-locale", detectBrowserLocale())
-  const [showAdvancedOptions, setShowAdvancedOptions] = useKV<boolean>("show-advanced-options", false)
+  const [selectedLocale, setSelectedLocale] = useLocalStorage<string>("selected-locale", detectBrowserLocale())
+  const [showAdvancedOptions, setShowAdvancedOptions] = useLocalStorage<boolean>("show-advanced-options", false)
   const [showDebugInfo, setShowDebugInfo] = useState(false)
   
   // Get browser timezone
@@ -225,7 +225,7 @@ function App() {
     }
   }
   
-  const [advancedSettings, setAdvancedSettings] = useKV<AdvancedSettings>("advanced-settings", {
+  const [advancedSettings, setAdvancedSettings] = useLocalStorage<AdvancedSettings>("advanced-settings", {
     dateOrder: 'auto',
     strictParsing: false,
     skipTokens: [],
