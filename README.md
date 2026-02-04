@@ -17,8 +17,8 @@ https://gnyman.github.io/dateparser-demo-app/
 ## Development
 
 ```bash
-# Install
-bun install
+# Install (with 2-day minimum release age for security)
+bun install --minimum-release-age 172800
 
 # Dev server
 bun run dev
